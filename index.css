@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+/* Safe Area Padding for Mobile */
+:root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe-top {
+    padding-top: max(var(--safe-top), env(safe-area-inset-top, 12px));
+}
+
+.pb-safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.mt-safe-top {
+    margin-top: env(safe-area-inset-top, 0px);
+}
+
+.mb-safe-bottom {
+    margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Custom Ticker Push-up Utility (Matches unified HUD + Ticker stack height with extra clearance) */
+.pb-ticker {
+    padding-bottom: calc(3.65rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Custom Futuristic Scrollbar */
+.custom-scrollbar::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: linear-gradient(to bottom, #a855f7, #6366f1);
+    border-radius: 10px;
+}
+
+/* Base styles */
+body {
+    font-family: "Inter", sans-serif;
+}
+
+/* Fix CSS property warnings for standard line-clamp compatibility */
+@layer utilities {
+    .line-clamp-1 { line-clamp: 1; -webkit-line-clamp: 1; }
+    .line-clamp-2 { line-clamp: 2; -webkit-line-clamp: 2; }
+    .line-clamp-3 { line-clamp: 3; -webkit-line-clamp: 3; }
+    .line-clamp-4 { line-clamp: 4; -webkit-line-clamp: 4; }
+    .line-clamp-5 { line-clamp: 5; -webkit-line-clamp: 5; }
+    .line-clamp-6 { line-clamp: 6; -webkit-line-clamp: 6; }
+    .line-clamp-none { line-clamp: none; -webkit-line-clamp: none; }
+}
+
+@keyframes scanline {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(100%); }
+}
+
+.animate-scanline {
+    animation: scanline 2s linear infinite;
+}
