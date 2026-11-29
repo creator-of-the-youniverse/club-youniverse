@@ -6,7 +6,6 @@ import { supabase } from "./supabaseClient";
 import type { Song, ChatMessage } from "../types";
 import { LocalAiService } from "./LocalAiService";
 import { LyricService } from "./LyricService";
-import { DEFAULT_POOL_SONGS } from "../data/defaultSongs";
 
 export class PersistentRadioService {
     private static lastCheck: number = 0;
@@ -497,7 +496,7 @@ export class PersistentRadioService {
                 return this.mapDbToApp({ ...next, status: 'now_playing' });
             }
 
-            return DEFAULT_POOL_SONGS[0];
+            return null;
         }
         return null;
     }

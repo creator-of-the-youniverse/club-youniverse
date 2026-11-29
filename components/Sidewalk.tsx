@@ -10,10 +10,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RadioContext } from "../contexts/AudioPlayerContext";
-import { supabase } from "../services/supabaseClient";
+import { supabase, recoverFromInvalidApiKey } from "../services/supabaseClient";
 import { getBroadcastManager } from "../services/globalBroadcastManager";
 import { PersistentRadioService } from "../services/PersistentRadioService";
-import { DEFAULT_POOL_SONGS } from "../data/defaultSongs";
 import { normalizeGenre } from "../src/constants/genres";
 import type { Song } from "../types";
 import {
@@ -136,8 +135,9 @@ export const Sidewalk: React.FC<SidewalkProps> = ({ onEnterClub, onSignIn }) => 
   const [isPlayingLocal, setIsPlayingLocal] = useState(false);
 
   // Pool catalog state (read-only on The Curb)
-  const [poolSongs, setPoolSongs] = useState<Song[]>(DEFAULT_POOL_SONGS);
+  const [poolSongs, setPoolSongs] = useState<Song[]>([]);
   const [poolLoading, setPoolLoading] = useState(true);
+  const [poolError, setPoolError] = useState<string | null>(null);
   const [selectedGenre, setSelectedGenre] = useState<string>("All");
   const [poolSearch, setPoolSearch] = useState("");
 
@@ -244,31 +244,48 @@ export const Sidewalk: React.FC<SidewalkProps> = ({ onEnterClub, onSignIn }) => 
 
     const loadCurbPool = async () => {
       setPoolLoading(true);
+      setPoolError(null);
       try {
         if (!supabase) {
-          if (active) setPoolSongs(DEFAULT_POOL_SONGS);
+          if (active) setPoolSongs([]);
           return;
         }
 
-        const { data, error } = await supabase
-          .from("songs")
-          .select("*")
-          .in("status", ["pool", "debut", "in_box", "now_playing"])
-          .order("created_at", { ascending: false })
-          .limit(80);
+        const queryPool = () =>
+          supabase
+            .from("songs")
+            .select("*")
+            .in("status", ["pool", "debut", "in_box", "now_playing"])
+            .order("created_at", { ascending: false })
+            .limit(80);
+
+        let { data, error } = await queryPool();
+        if (error && recoverFromInvalidApiKey(error)) {
+          const retried = await queryPool();
+          data = retried.data;
+          error = retried.error;
+        }
 
         if (!active) return;
 
-        if (!error && data && data.length > 0) {
+        if (error) {
+          console.warn("Unable to load Supabase pool songs:", error.message || error);
+          setPoolError(error.message || "Unable to load pool songs");
+          setPoolSongs([]);
+        } else if (data && data.length > 0) {
           const mapped = data
             .map(PersistentRadioService.mapDbToApp)
             .filter((s): s is Song => Boolean(s && s.id && s.title));
-          setPoolSongs(mapped.length > 0 ? mapped : DEFAULT_POOL_SONGS);
+          setPoolSongs(mapped);
         } else {
-          setPoolSongs(DEFAULT_POOL_SONGS);
+          setPoolSongs([]);
         }
-      } catch {
-        if (active) setPoolSongs(DEFAULT_POOL_SONGS);
+      } catch (err) {
+        console.warn("Unable to fetch pool songs:", err);
+        if (active) {
+          setPoolError(err instanceof Error ? err.message : "Unable to load pool songs");
+          setPoolSongs([]);
+        }
       } finally {
         if (active) setPoolLoading(false);
       }
@@ -1025,6 +1042,12 @@ export const Sidewalk: React.FC<SidewalkProps> = ({ onEnterClub, onSignIn }) => 
             {poolLoading ? (
               <div className="py-16 text-center text-sm text-zinc-500">
                 Loading pool catalog...
+              </div>
+            ) : poolError ? (
+              <div className="py-16 px-6 text-center space-y-2">
+                <p className="text-sm text-amber-300">
+                  Unable to reach the Supabase song pool ({poolError}).
+                </p>
               </div>
             ) : filteredPoolSongs.length === 0 ? (
               <div className="py-16 px-6 text-center space-y-3">

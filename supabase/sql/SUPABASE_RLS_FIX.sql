@@ -23,5 +23,17 @@ CREATE POLICY "Allow any user to update broadcast"
   USING ( (select auth.uid()) IS NOT NULL )
   WITH CHECK ( (select auth.uid()) IS NOT NULL );
 
--- 4. Verify RLS is still enabled
+-- 4. Ensure anon can read public songs in The Pool and Curb
+-- (Explicitly targets anon so existing authenticated SELECT policy stays clean)
+GRANT USAGE ON SCHEMA public TO anon;
+GRANT SELECT ON TABLE public.songs TO anon;
+
+DROP POLICY IF EXISTS "Songs are viewable by everyone." ON public.songs;
+DROP POLICY IF EXISTS "Anon can view public songs." ON public.songs;
+CREATE POLICY "Anon can view public songs."
+  ON public.songs FOR SELECT
+  TO anon
+  USING ( true );
+
+-- 5. Verify RLS is still enabled
 ALTER TABLE public.songs ENABLE ROW LEVEL SECURITY;

@@ -1,7 +1,6 @@
 import type React from "react";
 import { supabase } from "../../services/supabaseClient";
 import { PersistentRadioService } from "../../services/PersistentRadioService";
-import { DEFAULT_POOL_SONGS } from "../../data/defaultSongs";
 import type { Profile, Song } from "../../types";
 
 const UUID_REGEX =
@@ -98,13 +97,6 @@ export async function resolveFavoriteSongsFromIds(
   );
   if (missingIds.length === 0) {
     return Array.from(byId.values());
-  }
-
-  // Match any fallback/default pool songs first
-  for (const fallbackSong of DEFAULT_POOL_SONGS) {
-    if (missingIds.includes(fallbackSong.id)) {
-      byId.set(fallbackSong.id, fallbackSong);
-    }
   }
 
   const missingUuids = missingIds.filter((id) => !byId.has(id) && isValidUuid(id));

@@ -5,7 +5,7 @@
  * to ensure all clients stay synchronized (Global Pulse).
  */
 
-import { supabase, activeSupabaseUrl, supabaseConfigSource } from "./supabaseClient";
+import { supabase, activeSupabaseUrl, supabaseConfigSource, recoverFromInvalidApiKey } from "./supabaseClient";
 import { Song, RadioState } from "../types";
 import { PersistentRadioService } from "./PersistentRadioService";
 import { LyricService } from "./LyricService";
@@ -463,11 +463,21 @@ export class GlobalBroadcastManager {
 
       // 1. Fetch initial state with joined song data
       let data: any = null;
-      const { data: primaryData, error } = await supabase
+      let { data: primaryData, error } = await supabase
         .from("broadcasts")
         .select(QUERY)
         .limit(1)
         .maybeSingle();
+
+      if (error && recoverFromInvalidApiKey(error)) {
+        const retried = await supabase
+          .from("broadcasts")
+          .select(QUERY)
+          .limit(1)
+          .maybeSingle();
+        primaryData = retried.data;
+        error = retried.error;
+      }
 
       if (error) {
         // Fallback query without foreign key alias joins if alias is mismatched

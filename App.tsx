@@ -21,6 +21,7 @@ import { RadioProvider } from "./contexts/AudioPlayerContext";
 import { Sidewalk } from "./components/Sidewalk";
 import { LoginScreen } from "./components/LoginScreen";
 import { supabase } from "./services/supabaseClient";
+import { runSupabaseDiagnostics } from "./src/services/debugSupabase";
 import type { Session, Profile, View } from "./types";
 import { Analytics } from "@vercel/analytics/react";
 import { AnimatePresence } from "framer-motion";
@@ -46,6 +47,13 @@ const App: React.FC = () => {
   };
 
   const [isClubRoute, setIsClubRoute] = useState(getIsClubRoute());
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.location.hash.includes("type=recovery") ||
+      window.location.search.includes("type=recovery")
+    );
+  });
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   
@@ -62,7 +70,9 @@ const App: React.FC = () => {
     
     window.addEventListener("popstate", handlePopState);
     window.addEventListener("hashchange", handlePopState);
-    
+
+    void runSupabaseDiagnostics();
+
     return () => {
       window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("hashchange", handlePopState);
@@ -107,8 +117,13 @@ const App: React.FC = () => {
       }
     };
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(true);
+        setIsClubRoute(true);
+        setCurrentView("club");
+      }
       if (session) {
         fetchProfile(session.user.id);
       } else {
@@ -198,7 +213,7 @@ const App: React.FC = () => {
           /* 2. CLUB/AUTH VIEW */
           <>
             {/* AUTH GATEKEEPER */}
-            {!session ? (
+            {!session || isPasswordRecovery ? (
               showPrivacy ? (
                 <div className="h-screen w-screen bg-black overflow-y-auto p-12 text-zinc-400">
                   <button onClick={() => setShowPrivacy(false)} className="mb-8 text-white font-black uppercase tracking-widest text-xs flex items-center gap-2">
@@ -210,6 +225,13 @@ const App: React.FC = () => {
               ) : (
                 <LoginScreen 
                   onShowPrivacy={() => setShowPrivacy(true)}
+                  isPasswordRecovery={isPasswordRecovery}
+                  onPasswordRecoveryComplete={() => {
+                    setIsPasswordRecovery(false);
+                    if (typeof window !== "undefined") {
+                      window.history.replaceState({ view: "club" }, "", "/club");
+                    }
+                  }}
                   onAdminLogin={() => {
                     setSession({ user: { id: "admin-bypass" } } as any);
                     setProfile({

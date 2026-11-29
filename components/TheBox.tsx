@@ -4,7 +4,7 @@
 
 import React, { useContext, useState, useEffect, useCallback, useRef } from "react";
 import { RadioContext } from "../contexts/AudioPlayerContext";
-import { supabase } from "../services/supabaseClient";
+import { supabase, recoverFromInvalidApiKey } from "../services/supabaseClient";
 import { getBroadcastManager, type RepopulateVoteState } from "../services/globalBroadcastManager";
 import type { Song } from "../types";
 import {
@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
-import { DEFAULT_POOL_SONGS } from "../data/defaultSongs";
 import { incrementListenerStat } from "../src/utils/listenerLevel";
 
 const MIN_REPOPULATE_SECONDS = 60;
@@ -57,8 +56,6 @@ export const TheBox: React.FC = () => {
   });
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const usingFallbackRef = useRef(false);
-  const fallbackOffsetRef = useRef(0);
   const noticeTimerRef = useRef<number | null>(null);
   const guestVoterIdRef = useRef<string>(
     (() => {
@@ -132,14 +129,27 @@ export const TheBox: React.FC = () => {
 
   const fetchBox = useCallback(async () => {
     try {
-      const { data } = await supabase
-        .from("songs")
-        .select("*")
-        .eq("status", "in_box")
-        .limit(2);
+      const queryBox = () =>
+        supabase
+          .from("songs")
+          .select("*")
+          .eq("status", "in_box")
+          .limit(2);
+
+      let { data, error } = await queryBox();
+      if (error && recoverFromInvalidApiKey(error)) {
+        const retried = await queryBox();
+        data = retried.data;
+        error = retried.error;
+      }
+
+      if (error) {
+        console.warn("Unable to fetch Box candidates:", error.message || error);
+        setCandidates([]);
+        return;
+      }
 
       if (data && data.length > 0) {
-        usingFallbackRef.current = false;
         setCandidates(
           data.map((raw: any) => ({
             id: raw.id,
@@ -168,18 +178,11 @@ export const TheBox: React.FC = () => {
           })),
         );
       } else {
-        usingFallbackRef.current = true;
-        const len = DEFAULT_POOL_SONGS.length;
-        const first = DEFAULT_POOL_SONGS[fallbackOffsetRef.current % len];
-        const second = DEFAULT_POOL_SONGS[(fallbackOffsetRef.current + 1) % len];
-        setCandidates([first, second].filter(Boolean));
+        setCandidates([]);
       }
-    } catch {
-      usingFallbackRef.current = true;
-      const len = DEFAULT_POOL_SONGS.length;
-      const first = DEFAULT_POOL_SONGS[fallbackOffsetRef.current % len];
-      const second = DEFAULT_POOL_SONGS[(fallbackOffsetRef.current + 1) % len];
-      setCandidates([first, second].filter(Boolean));
+    } catch (err) {
+      console.warn("Unable to fetch Box candidates:", err);
+      setCandidates([]);
     }
   }, []);
 
@@ -296,24 +299,6 @@ export const TheBox: React.FC = () => {
     if (hasVotedRepopulate || repopulateState.isRepopulating) return;
 
     const bm = getBroadcastManager();
-
-    // Local fallback mode when Supabase pool has no DB rows
-    if (usingFallbackRef.current) {
-      const nextRemaining = bm.getBoxRemainingSeconds();
-      if (nextRemaining === null || nextRemaining < MIN_REPOPULATE_SECONDS) {
-        showTempNotice("Locked: needs at least 1:00 left in current box");
-        return;
-      }
-      localStorage.setItem(`repopulate_vote_${repopulateRoundKey}`, "1");
-      setLocalHasVotedRepopulate(true);
-      void incrementListenerStat(context?.profile, context?.setProfile, "votes_cast", 1);
-      stopPreviewAudio();
-      fallbackOffsetRef.current =
-        (fallbackOffsetRef.current + 2) % Math.max(2, DEFAULT_POOL_SONGS.length);
-      await fetchBox();
-      showTempNotice("Box repopulated with 2 new songs");
-      return;
-    }
 
     const result = await bm.castRepopulateVote({
       roundKey: repopulateRoundKey,

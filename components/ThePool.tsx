@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { supabase } from "../services/supabaseClient";
+import { supabase, recoverFromInvalidApiKey } from "../services/supabaseClient";
 import { PersistentRadioService } from "../services/PersistentRadioService";
 import { RadioContext } from "../contexts/AudioPlayerContext";
 import { EditSongModal } from "./EditSongModal";
@@ -18,7 +18,6 @@ import {
     Wind,
     Lock
 } from "lucide-react";
-import { DEFAULT_POOL_SONGS } from "../data/defaultSongs";
 import type { Song } from "../types";
 
 export const ThePool: React.FC = () => {
@@ -36,31 +35,33 @@ export const ThePool: React.FC = () => {
     const fetchPool = async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
-                .from("songs")
-                .select("*")
-                .order("created_at", { ascending: false })
-                .limit(100);
+            const querySongs = () =>
+                supabase
+                    .from("songs")
+                    .select("*")
+                    .order("created_at", { ascending: false })
+                    .limit(100);
 
-            if (data && data.length > 0) {
+            let { data, error } = await querySongs();
+            if (error && recoverFromInvalidApiKey(error)) {
+                const retried = await querySongs();
+                data = retried.data;
+                error = retried.error;
+            }
+
+            if (error) {
+                console.warn("Unable to load Supabase songs:", error.message || error);
+                setSongs([]);
+            } else if (data && data.length > 0) {
                 const mapped = data.map(PersistentRadioService.mapDbToApp).filter(Boolean);
                 const filtered = mapped.filter(s => s.status === view || (view === 'pool' && (!s.status || s.status === 'pool' || s.status === 'debut')));
-                if (filtered.length > 0) {
-                    setSongs(filtered);
-                } else if (view === 'pool') {
-                    setSongs(DEFAULT_POOL_SONGS);
-                } else {
-                    setSongs([]);
-                }
-            } else if (view === 'pool') {
-                setSongs(DEFAULT_POOL_SONGS);
+                setSongs(filtered);
             } else {
                 setSongs([]);
             }
-        } catch {
-            if (view === 'pool') {
-                setSongs(DEFAULT_POOL_SONGS);
-            }
+        } catch (err) {
+            console.warn("Unable to fetch pool songs:", err);
+            setSongs([]);
         } finally {
             setLoading(false);
         }

@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useMemo, useContext } from "react";
-import { supabase } from "../services/supabaseClient";
+import { supabase, recoverFromInvalidApiKey } from "../services/supabaseClient";
 import { PersistentRadioService } from "../services/PersistentRadioService";
 import { RadioContext } from "../contexts/AudioPlayerContext";
-import { DEFAULT_POOL_SONGS } from "../data/defaultSongs";
 import type { Song, Profile } from "../types";
 import { calculateListenerLevel, type ListenerLevelInfo } from "../src/utils/listenerLevel";
 import { ListenerLevelBadge } from "./ListenerLevelBadge";
@@ -80,19 +79,27 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
   const fetchData = async () => {
     setLoading(true);
     try {
-      // 1. Fetch Songs from Supabase
-      const { data: songData, error: songErr } = await supabase
-        .from("songs")
-        .select("*")
-        .order("stars", { ascending: false })
-        .limit(100);
+      const querySongs = () =>
+        supabase
+          .from("songs")
+          .select("*")
+          .order("stars", { ascending: false })
+          .limit(100);
 
-      let resolvedSongs = DEFAULT_POOL_SONGS;
+      let { data: songData, error: songErr } = await querySongs();
+      if (songErr && recoverFromInvalidApiKey(songErr)) {
+        const retried = await querySongs();
+        songData = retried.data;
+        songErr = retried.error;
+      }
+
+      let resolvedSongs: Song[] = [];
       if (!songErr && songData && songData.length > 0) {
-        const mappedSongs = songData
+        resolvedSongs = songData
           .map(PersistentRadioService.mapDbToApp)
           .filter((s): s is Song => Boolean(s && s.id));
-        resolvedSongs = mappedSongs.length > 0 ? mappedSongs : DEFAULT_POOL_SONGS;
+      } else if (songErr) {
+        console.warn("Leaderboard unable to load Supabase songs:", songErr.message || songErr);
       }
       setSongs(resolvedSongs);
 
@@ -167,7 +174,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
       }
     } catch (err) {
       console.warn("Leaderboard fetch note:", err);
-      setSongs(DEFAULT_POOL_SONGS);
+      setSongs([]);
     } finally {
       setLoading(false);
     }

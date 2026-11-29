@@ -28,7 +28,6 @@ import { RadioContext } from "../contexts/AudioPlayerContext";
 import { supabase } from "../services/supabaseClient";
 import { PersistentRadioService } from "../services/PersistentRadioService";
 import { getBroadcastManager } from "../services/globalBroadcastManager";
-import { DEFAULT_POOL_SONGS } from "../data/defaultSongs";
 import {
   base64AudioToBlobUrl,
   DEFAULT_DJ_PROFILES,
@@ -424,8 +423,7 @@ export const DJBanterWidget: React.FC<DJBanterWidgetProps> = ({
       boxCandidates: Song[],
       currentProfileName?: string | null,
     ): Promise<BoxContributorSummary[]> => {
-      const effectiveSongs =
-        boxCandidates.length > 0 ? boxCandidates : DEFAULT_POOL_SONGS.slice(0, 2);
+      const effectiveSongs = boxCandidates;
       const candidateIds = effectiveSongs.map((s) => s.id).filter(Boolean);
       const byUsername = new Map<string, BoxContributorSummary>();
 
